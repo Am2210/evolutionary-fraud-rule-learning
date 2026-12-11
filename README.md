@@ -43,7 +43,7 @@ I explored missing-value codes, feature relationships and changes in fraud preva
 
 A rule is a readable condition that flags an application for investigation. A genetic algorithm searches for useful combinations of conditions instead of requiring a person to write every rule manually.
 
-**Actual example 1 — standalone rule (historical experiment, S14/S15)**
+**Actual example 1 — standalone rule (historical experiment)**
 
 ```text
 IF credit_limit_tier = very_high
@@ -114,7 +114,7 @@ For example, the historical standalone search above used months 5–6 for valida
 
 [Historical methodology and experiment history](docs/HISTORICAL_EXPERIMENTS.md) · [Audit of temporal boundaries](docs/RESEARCH_AUDIT.md)
 
-**Actual example 2 — historical residual rule set (S19, month 5 test)**
+**Actual example 2 — historical residual rule set**
 
 ```text
 IF (credit_limit_tier = very_high AND name_email_similarity <= 0.09516)
