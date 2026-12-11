@@ -24,7 +24,19 @@ A bank cannot investigate every application. A fraud model assigns a risk score 
 | Predictor fields | 30 |
 | Time periods | 8 months |
 
-I explored missing-value codes, feature relationships and changes in fraud prevalence over time. I compared four supervised machine learning models using a chronological split: **train on months 0–4, validate on months 5–6, and test on month 7**. The target was the binary fraud label; the models assigned risk scores to applications. This first model comparison is separate from the three-fold residual experiment below.
+### Data preparation and feature engineering
+
+- **Cleaned missing values:** converted special missing-value codes (-1) to NaN and created six binary missingness indicators.
+- **Removed unnecessary predictors:** excluded the constant device fraud count and used month only for chronological splitting.
+- **Created new features:** credit-limit tiers, email identity risk, credit-score-to-age ratio and current-to-previous address duration ratio.
+- **Screened feature interactions:** identified combinations associated with higher fraud rates to seed evolutionary rule discovery.
+- **Tested feature dependence:** removed suspected shortcut features in ablation experiments and compared model performance.
+
+In the corrected pipeline, feature selection and category grouping are fitted on training data only. [Preprocessing code](src/data.py) · [Historical feature engineering and ablation](docs/HISTORICAL_EXPERIMENTS.md)
+
+### Baseline model comparison
+
+I compared four supervised machine learning models using a chronological split: **train on months 0–4, validate on months 5–6, and test on month 7**. The target was the binary fraud label; the models assigned risk scores to applications. This first model comparison is separate from the three-fold residual experiment below.
 
 | Model | Average precision | ROC-AUC |
 | --- | ---: | ---: |
