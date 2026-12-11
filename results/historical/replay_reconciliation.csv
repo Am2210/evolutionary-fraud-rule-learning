@@ -1,0 +1,7 @@
+fold,extra_rate,expected_primary_reviews,replay_primary_reviews,expected_primary_tp,replay_primary_tp,expected_extra_reviews,replay_residual_hits,expected_extra_tp,replay_residual_hit_tp
+1,0.0025,393,393,143,143,156,156,20,20
+1,0.005,393,393,143,143,288,288,34,34
+2,0.0025,991,991,240,240,380,380,47,47
+2,0.005,991,991,240,240,671,671,51,51
+3,0.0025,471,471,89,89,333,333,23,23
+3,0.005,471,471,89,89,562,562,31,31

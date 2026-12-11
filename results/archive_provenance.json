@@ -1,0 +1,113 @@
+{
+  "status": "archived_verified_aggregates",
+  "source_protocol": "Phase 2 exact-capacity benchmark and historical replay",
+  "python": "3.12.7",
+  "dependencies": {
+    "numpy": "1.26.4",
+    "pandas": "2.3.3",
+    "pyarrow": "23.0.1",
+    "interpret-core": "0.7.8",
+    "scikit-learn": "1.8.0",
+    "scipy": "1.13.1",
+    "matplotlib": "3.9.2",
+    "joblib": "1.4.2",
+    "threadpoolctl": "3.5.0"
+  },
+  "benchmark_sha256": "c6cddebbad34fa262a278deeb7985e7b669a64308d26e480d8eb85bfd08dac75",
+  "folds": [
+    {
+      "id": 1,
+      "train": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "validation": [
+        4
+      ],
+      "test": [
+        5
+      ]
+    },
+    {
+      "id": 2,
+      "train": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "validation": [
+        5
+      ],
+      "test": [
+        6
+      ]
+    },
+    {
+      "id": 3,
+      "train": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "validation": [
+        6
+      ],
+      "test": [
+        7
+      ]
+    }
+  ],
+  "primary_rate": 0.005,
+  "historical_extra_rates": [
+    0.0025,
+    0.005
+  ],
+  "corrected_extra_rates": [
+    0.0025,
+    0.005,
+    0.001,
+    0.0075,
+    0.01
+  ],
+  "ebm": {
+    "random_state": 131,
+    "max_rounds": 3000,
+    "outer_bags": 4,
+    "n_jobs": 4
+  },
+  "ga": {
+    "seed": 131,
+    "population": 32,
+    "generations": 16,
+    "max_size": 4,
+    "max_rules": 96
+  },
+  "random_seeds": [
+    11,
+    23,
+    37,
+    53,
+    73,
+    97,
+    131,
+    211,
+    307,
+    401
+  ],
+  "bootstrap_seed": 20261210,
+  "bootstrap_repetitions": 3000,
+  "uncertainty": "95% paired fixed-policy application bootstrap, pooled by summing fold draws",
+  "verification_counts": {
+    "score_folds": 6,
+    "fold_policy_rows_verified": 219,
+    "pooled_policy_rows_verified": 73,
+    "historical_operating_points_reconciled": 6
+  }
+}

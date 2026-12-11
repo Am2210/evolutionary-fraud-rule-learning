@@ -1,0 +1,4 @@
+bl_model,n_rules,rule_wins,ties,min_rule_delta_tp,max_rule_delta_tp
+EBM,41,0,0,-132,-20
+LR,41,0,0,-104,-12
+XGBoost,41,0,0,-112,-18

@@ -1,0 +1,32 @@
+# Local inputs, generated runs and row-level material
+/data/*
+!/data/README.md
+/runs/
+**/private/
+*.parquet
+*.npz
+*.pkl
+*.pickle
+*.joblib
+*.zip
+*.ipynb_checkpoints/
+
+# Virtual environments, caches and machine-local configuration
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db
+
+# Local manuscript and sponsor-document formats
+*.pdf
+*.docx
+*.pptx

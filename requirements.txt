@@ -1,0 +1,10 @@
+# Python 3.12.7. Direct scientific/runtime packages used in the recorded run.
+numpy==1.26.4
+pandas==2.3.3
+pyarrow==23.0.1
+interpret-core==0.7.8
+scikit-learn==1.8.0
+matplotlib==3.9.2
+scipy==1.13.1
+joblib==1.4.2
+threadpoolctl==3.5.0

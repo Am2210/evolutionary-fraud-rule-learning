@@ -1,0 +1,47 @@
+{
+  "name": "smoke",
+  "dataset": "tests/smoke_data.csv",
+  "folds": [
+    {
+      "id": 1,
+      "train": [
+        0,
+        1
+      ],
+      "validation": [
+        2
+      ],
+      "test": [
+        3
+      ]
+    }
+  ],
+  "primary_rate": 0.025,
+  "ebm": {
+    "random_state": 131,
+    "max_rounds": 20,
+    "outer_bags": 1,
+    "n_jobs": 1,
+    "interactions": 0
+  },
+  "bootstrap_seed": 20261210,
+  "bootstrap_repetitions": 100,
+  "random_seeds": [
+    11,
+    23,
+    37
+  ],
+  "ga": {
+    "seed": 131,
+    "population": 12,
+    "generations": 3,
+    "max_size": 4,
+    "max_rules": 24
+  },
+  "dataset_schema": "synthetic_fixture",
+  "extra_rates": [
+    0.025,
+    0.05
+  ],
+  "verify_dataset_sha256": "dd1c3db5c3282dcfdad4009413e8d4c3b2d14d89c4d37de1ce075662b5b0058e"
+}

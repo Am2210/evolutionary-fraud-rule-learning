@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you reference this portfolio study, please cite this research artifact."
+type: software
+title: "Evolutionary Fraud Rule Learning: An Applied Research Study of Machine Learning, Genetic Algorithms and Capacity-Constrained Fraud Detection"
+authors:
+  - family-names: "Mathur"
+    given-names: "Anand"
+abstract: "Portfolio artifact for a retrospective capacity-matched comparison of evolutionary residual rules and EBM expansion on BAF Variant IV. The artifact is distinct from the original collaborative manuscript."
+keywords:
+  - fraud detection
+  - evolutionary computation
+  - temporal validation
+  - explainable boosting
+  - operational evaluation

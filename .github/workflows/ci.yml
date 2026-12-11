@@ -1,0 +1,27 @@
+name: Research pipeline smoke test
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  synthetic-run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12.7'
+          cache: pip
+      - name: Install pinned dependencies
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip check
+      - name: Unit tests
+        run: python -B -m unittest discover -s tests -v
+      - name: Fit and evaluate the synthetic fixture
+        run: python -B -m src.run --config configs/smoke.json --output-dir runs/ci-smoke
+      - name: Reconcile frozen alerts and aggregate results
+        run: python -B -m src.verify --root runs/ci-smoke
