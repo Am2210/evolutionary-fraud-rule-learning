@@ -1,106 +1,206 @@
 # Evolutionary Fraud Rule Learning
 
-**An Applied Research Study of Machine Learning, Genetic Algorithms and Capacity-Constrained Fraud Detection**
+**Can genetic algorithms help a bank detect more fraud without increasing its investigation workload?**
 
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-326799)
-![Explainable Boosting Machine](https://img.shields.io/badge/InterpretML-EBM-246C70)
+![InterpretML](https://img.shields.io/badge/InterpretML-EBM-246C70)
 ![NSGA-II](https://img.shields.io/badge/Optimization-NSGA--II-334155)
-![Temporal validation](https://img.shields.io/badge/Evaluation-Temporal%20backtest-526A85)
 [![Research pipeline smoke test](https://github.com/Am2210/evolutionary-fraud-rule-learning/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Am2210/evolutionary-fraud-rule-learning/actions/workflows/ci.yml)
 
-**Can an interpretable set of fraud rules make better use of the same review team?** A review team can assess only so many applications. A second queue can catch more fraud simply by increasing the number of reviews. This study separates that volume effect from the value of changing **which** applications get reviewed.
+This research grew out of a TransUnion-sponsored graduate capstone at the University of Illinois Chicago. I extended the investigation to a public fraud dataset, compared machine learning with automatically generated business rules, and revisited the original findings using a fairer evaluation.
 
-On the historical held-out ranking, the rules caught **116** more fraud cases across **1,521** extra reviews. Giving those same slots to the original EBM ranking caught **246** more. After correcting the temporal pipeline, the rule policy came closer. Expanded EBM still led in pooled capture at all five tested budgets. The two primary paired intervals included zero, so the corrected results leave room for gains or losses on these months.
+**The short story:** Rules recovered fraud missed by a machine learning model, but simply reviewing more cases using that model worked better. A redesigned rule policy narrowed the gap and identified some different fraud cases. The study did not establish that rules outperform the model.
 
-[Research journey](docs/RESEARCH_JOURNEY.md) · [Methodology](docs/METHODOLOGY.md) · [Matched results](results/corrected/matched_budget_results.csv) · [Reproduce the smoke run](docs/REPRODUCIBILITY.md)
+[Data and model](#1-data-and-baseline-model) · [Original experiment](#2-original-experiment--detecting-missed-fraud) · [Fair comparison](#3-why-the-original-result-needed-a-fair-comparison) · [What changed](#4-what-i-corrected) · [Final results](#5-final-results) · [Business takeaway](#6-business-takeaway)
 
-## The benchmark
+## 1. Data and baseline model
 
-BAF Variant IV contains **1,000,000 synthetic bank-account-opening applications**, **11,030 labeled fraud cases (1.103%)**, 30 predictor fields, and eight indexed months. The original benchmark is intended for machine learning and fairness research under imbalance and distribution shift. Monthly fraud prevalence in this file ranged from **0.733% to 1.568%**. The pipeline excludes month from the predictors and uses it to split the data. [Benchmark paper](https://proceedings.neurips.cc/paper_files/paper/2022/hash/d9696563856bd350e4e7ac5e5812f23c-Abstract-Datasets_and_Benchmarks.html) · [Dataset setup and terms](data/README.md) · [Monthly profile](results/historical/monthly_target_profile.csv)
+A bank cannot investigate every application. A fraud model assigns a risk score to each application so investigators can review the highest-risk cases first.
 
-## How the research evolved
+| Dataset: Bank Account Fraud (BAF), Variant IV | |
+| --- | ---: |
+| Synthetic bank-account applications | 1,000,000 |
+| Fraudulent applications | 11,030 (1.103%) |
+| Predictor fields | 30 |
+| Time periods | 8 months |
+
+I explored missing-value codes, feature relationships and changes in fraud prevalence over time. I compared four machine learning models using a chronological test period.
+
+| Model | Average precision | ROC-AUC |
+| --- | ---: | ---: |
+| **Explainable Boosting Machine (EBM)** | **0.1032** | **0.8604** |
+| XGBoost | 0.0956 | 0.8497 |
+| Logistic regression | 0.0843 | 0.8454 |
+| Decision tree | 0.0332 | 0.7704 |
+
+**Why EBM?** It performed best in this historical month-7 comparison and provides an interpretable scoring model. It became the primary model for the residual experiments.
+
+[Dataset and terms](data/README.md) · [Benchmark results](results/historical/baseline_benchmarks.csv) · [Model comparison figure](figures/01_baseline_benchmarks.png)
+
+## 2. Original experiment — detecting missed fraud
+
+### What is an evolutionary fraud rule?
+
+A rule is a readable condition that flags an application for investigation. A genetic algorithm searches for useful combinations of conditions instead of requiring a person to write every rule manually.
+
+```text
+IF (signal_A > threshold AND signal_B = category)
+OR (signal_C > threshold)
+THEN flag for review
+```
+
+*Illustrative rule using fictional features, not a fitted rule from the dataset.*
 
 ```mermaid
 flowchart LR
-    A["Data quality, drift<br/>and interaction screening"] --> B["Conventional models<br/>and baseline ablation"]
-    B --> C["Single-rule GA<br/>F0.5 and F1"]
-    C --> D["NSGA-II rule sets<br/>and score hybrids"]
-    D --> E["Residual rules<br/>behind EBM"]
-    E --> F["Bootstrap, ablation,<br/>seeds and coevolution"]
-    F --> G["Frozen historical<br/>matched-capacity replay"]
-    G --> H["Fold-local search,<br/>capacity and fairness"]
+    A["Candidate rules"] --> B["Evaluate performance"]
+    B --> C["Select, combine and mutate"]
+    C --> D["Improved candidates"]
+    D --> B
 ```
 
-The original experiments moved from standalone rule discovery to override and score-boost hybrids, then to a second review tier. Single rules lost to all three ranked comparators across **41 matched-count evaluations per model**. Mean EBM override capture fell at all four budgets. Score boosting fell at the first three and was effectively flat at the fourth. Cooperative coevolution generally lost to the simpler residual search at the operational caps. [Historical experiments](docs/HISTORICAL_EXPERIMENTS.md) · [Experiment registry](docs/EXPERIMENT_REGISTRY.csv)
+I explored standalone rules, rule sets and rules that modified model scores. Standalone rules lost to conventional model rankings in 41 matched-count comparisons per comparator; the score hybrids generally did not help. This led to the original **residual experiment**.
 
-### Conventional benchmarks
+### How the original residual approach worked
 
-These are the **historical** corrected-feature, out-of-time month-7 results (105,580 applications and 984 fraud cases). “PR-AUC” in the historical outputs is scikit-learn average precision. EBM led on both metrics in this comparison.
+Instead of replacing EBM, I kept its initial review queue. I searched for rules that could identify fraud among the remaining applications — the **residual population**, meaning every application not selected for the first review queue, not just known fraud cases.
 
-- **EBM:** 0.1032 average precision and 0.8604 ROC-AUC.
-- **XGBoost:** 0.0956 and 0.8497.
-- **Logistic regression:** 0.0843 and 0.8454.
-- **Depth-5 decision tree:** 0.0332 and 0.7704.
+```mermaid
+flowchart TD
+    A["All applications"] --> B["EBM assigns fraud risk scores"]
+    B --> C["High-risk applications: initial review queue"]
+    B --> D["Remaining applications: residual population"]
+    D --> E["Evolutionary rules flag additional cases"]
+    C --> F["Combined investigation queue"]
+    E --> F
+```
 
-[Benchmark figure](figures/01_baseline_benchmarks.png) · [Source values](results/historical/baseline_benchmarks.csv)
+The original EBM score threshold was chosen on validation data to target a 0.5% initial review rate and transferred to the test month. Evolutionary search targeted residual fraud on validation data, using a penalized F1 objective and an alert-rate objective. Matching residual cases formed an additional queue. Actual review volumes could differ from the nominal targets.
 
-## Corrected evaluation design
+**Original finding:** At the nominal +0.50% additional budget, the rules recovered **116 additional fraud cases across 1,521 extra reviews** over three test months. That is about 39 extra cases per month on average.
+
+This was promising as an added-volume result. It did **not** yet show that the rules made better use of the investigation team's capacity.
+
+[Original experiments](docs/HISTORICAL_EXPERIMENTS.md) · [Historical results](results/historical/replay_reconciliation.csv)
+
+## 3. Why the original result needed a fair comparison
+
+The original question was: **Can rules catch fraud that EBM has not flagged?**
+
+The follow-up question was: **Would the bank catch more fraud by spending those same extra review slots on EBM instead?**
+
+Imagine 100 review slots. The first 50 stay with EBM. There are two ways to allocate the remaining 50:
+
+```mermaid
+flowchart TD
+    A["Same first 50 EBM reviews"] --> B["Option A: next 50 highest EBM scores"]
+    A --> C["Option B: 50 residual rule-prioritized cases"]
+    B --> D["100 total reviews"]
+    C --> E["100 total reviews"]
+```
+
+*Illustration of equal review capacity, not actual dataset counts.*
+
+I replayed the historical experiment and compared the original rules against the **same fitted EBM ranking**, using exactly the same additional review count.
+
+| Historical replay | Initial EBM | EBM + rules | EBM expanded |
+| --- | ---: | ---: | ---: |
+| Total reviews | 1,855 | 3,376 | 3,376 |
+| Additional reviews | — | 1,521 | 1,521 |
+| Additional fraud caught | — | **116** | **246** |
+
+**What this revealed:** Expanding EBM caught 130 more fraud cases than the historical rules for the same workload. The original result was real, but additional detection alone was not evidence of better allocation.
+
+[Historical matched-capacity results](results/historical/matched_budget_results.csv)
+
+## 4. What I corrected
+
+The original research already used chronological splits, but some candidate rules had been developed with information from later months and some choices were influenced by test results. The original score thresholds also did not enforce an exact review count.
+
+| Original approach | Redesigned approach |
+| --- | --- |
+| Shared rule candidates could use information from later periods. | Build a separate rule library using only each fold's training data. |
+| Some candidate screening or selection used test results. | Select rules on validation data and freeze them before testing. |
+| Score thresholds targeted review rates; actual workload could vary. | Give competing policies exactly the same review count. |
+| Search optimized residual F1, penalties and alert rate. | Maximize fraud capture at fixed capacity while minimizing rule complexity. |
+
+### Train, validate, then test
 
 ```mermaid
 flowchart LR
-    A["Train months"] --> B["Fit preprocessing and EBM"]
-    A --> C["Build fold-specific rule library"]
-    C --> D["Validation residuals<br/>select policy"]
-    B --> D
-    B --> E["Frozen test EBM scores"]
-    D --> F["Frozen typed rules"]
-    E --> G["Preserve first-tier queue"]
-    F --> H["Rank residual rule hits"]
-    G --> H
-    G --> I["Expand original EBM ranking"]
-    H --> J["Identical total reviews"]
-    I --> J
-    J --> K["Reveal labels and compare capture"]
+    A["Train: build EBM and candidate rules"] --> B["Validate: choose rule policy"]
+    B --> C["Freeze model and rules"]
+    C --> D["Test on the next month"]
 ```
+
+| Fold | Train | Validate | Test |
+| --- | --- | --- | --- |
+| 1 | Months 0–3 | Month 4 | Month 5 |
+| 2 | Months 0–4 | Month 5 | Month 6 |
+| 3 | Months 0–5 | Month 6 | Month 7 |
+
+The redesigned search uses NSGA-II, a multi-objective genetic algorithm. It searches for rule sets that catch more fraud on validation data while keeping the number of conditions small.
+
+On test data, the first 0.5% of applications are selected by EBM risk score. The second tier is filled either by continuing down the same EBM ranking or by prioritizing rule matches in the residual population. EBM scores order the rule matches, and EBM fills any unused slots. No fallback was needed for the evolved policy at the two main budgets.
+
+[Detailed methodology](docs/METHODOLOGY.md) · [Research audit](docs/RESEARCH_AUDIT.md)
+
+## 5. Final results
+
+The corrected experiment compared both approaches on the same three test months, with the same initial queue and identical additional review capacity.
+
+| Additional review capacity | Extra reviews | EBM expanded: additional fraud | EBM + evolved rules: additional fraud |
+| --- | ---: | ---: | ---: |
+| +0.25% | 973 | **135** | 130 |
+| +0.50% | 1,945 | **272** | 257 |
+
+At the larger budget, the evolutionary policy caught about **95% as many additional fraud cases** as expanded EBM. The historical and corrected experiments used different protocols, so this is not a controlled estimate of the effect of any one correction.
+
+### Did the rules catch different fraud?
 
 ```mermaid
-flowchart LR
-    F1["Fold 1: train 0–3"] --> V1["Validate 4"] --> T1["Test 5"]
-    F2["Fold 2: train 0–4"] --> V2["Validate 5"] --> T2["Test 6"]
-    F3["Fold 3: train 0–5"] --> V3["Validate 6"] --> T3["Test 7"]
+flowchart TD
+    A["Additional fraud caught at +0.50% capacity"] --> B["EBM only: 77"]
+    A --> C["Both approaches: 195"]
+    A --> D["Evolved rule policy only: 62"]
 ```
 
-Each rule is an **AND** of typed predicates, and a rule set joins those rules with **OR**. For example, a toy policy might use `(signal_a > x AND flag_b = true) OR (category_c = y)`. Training data supplies thresholds and supervised interaction candidates. NSGA-II searches rule-index sets using two validation objectives: maximize additional fraud capture at fixed review capacity and minimize predicate count. Non-dominated sorting and crowding preserve alternatives across those objectives. Validation capture, then rule simplicity and stable ordering, determine the frozen policy.
+Although the rule policy missed 77 cases captured by EBM expansion, it found 62 other cases. The net difference was −15 cases.
 
-Within a fold, every expanded policy preserves the same first-tier EBM queue. Rules prioritize eligible hits, with EBM score ordering and a stable row-key tie-break. Overflow is truncated, and unfilled slots fall back to the next EBM-ranked applications. Comparators include expanded EBM, random residual sampling, a single rule, greedy rules, and a residual logistic classifier. [Methodology and selection protocol](docs/METHODOLOGY.md)
+The 95% paired bootstrap interval for that difference was **−39 to +8**. It includes zero, so the experiment does not establish superiority or statistical equivalence. Expanded EBM had the higher pooled capture at all five tested budgets.
 
-## What changed at the same review count
+![Paired confidence intervals for historical and corrected comparisons](figures/04_paired_uncertainty.png)
 
-![Matched review-budget frontier for historical replay and corrected temporal evaluation](figures/02_matched_budget_frontier.png)
+[Full results](results/corrected/matched_budget_results.csv) · [Coverage figure](figures/05_complementary_coverage.png) · [Statistical analysis](docs/STATISTICAL_ANALYSIS.md)
 
-**Historical replay.** The S22 cutoff procedure and saved rules were replayed with a refitted historical EBM. At the headline realized volume, the rules added **116** cases and score-ranked expansion added **246**. The paired difference was **−130** cases (95% interval **−166 to −95**). This reproduces the historical volume finding and measures the opportunity cost of assigning those same slots to the rules. The replay retains the original candidate selection limitations. [Historical counts and review totals](results/historical/matched_budget_results.csv) · [Protocol comparison figure](figures/03_historical_vs_corrected.png)
+## 6. Business takeaway
 
-**Corrected temporal evaluation.** The primary tier used 0.50% of applications in each test fold. Added fraud capture and paired differences below are pooled across test months 5–7.
+**For a bank focused on catching the most fraud at a fixed review capacity, expanding EBM is the better starting point on the available evidence.** Rules may still be useful for identifying complementary cases and providing readable reasons for review, but those benefits need further validation.
 
-- **+0.25% capacity, 2,918 total reviews:** evolved rules added **130** cases and expanded EBM added **135**. The difference was **−5** (95% paired interval **−25 to +15**).
-- **+0.50% capacity, 3,890 total reviews:** evolved rules added **257** and expanded EBM added **272**. The difference was **−15** (95% paired interval **−39 to +8**). The evolved policy was competitive with the tested residual strategies. The single-rule policy also added **257**, the greedy policy **254**, and the residual logistic classifier **233**.
-- At +0.50%, the evolved rules uniquely captured **62** fraud cases and expanded EBM uniquely captured **77**. All second-tier evolutionary alerts at both primary budgets were rule hits. EBM score ordering still prioritized those hits.
+The research also found that a single-rule policy matched the larger evolved rule set at the +0.50% budget, illustrating why added complexity needs to justify its cost. Subgroup analysis showed mixed changes in age-group error rates and review burden.
 
-![Fraud cases captured only by the evolved rules or only by expanded EBM at the two corrected review budgets](figures/05_complementary_coverage.png)
+The main lesson is to compare models against the business decision they support, not simply whether they detect additional cases.
 
-[Fold-level results](results/corrected/fold_level_results.csv) · [Rule complexity](figures/06_rule_complexity.png)
+**Limitations:** The dataset is synthetic, the three test months were previously explored, and the uncertainty estimates condition on the fitted policies and observed months. Independent data, fraud severity, investigator costs and governance would need to be assessed before deployment.
 
-## Statistical and operational interpretation
+[Fairness and operations](docs/FAIRNESS_AND_OPERATIONS.md) · [Limitations](docs/LIMITATIONS.md)
 
-Intervals come from paired application resampling within each test month, conditional on fitted models and frozen policies. A corrected interval spanning zero leaves the direction uncertain. These experiments did not define an equivalence margin. The three evaluation months had already informed the research.
+## 7. Technical details and reproducibility
 
-![Paired bootstrap intervals for the fraud capture difference between evolved rules and expanded EBM in the historical replay and corrected evaluation](figures/04_paired_uncertainty.png)
+The full research journey, including standalone genetic algorithms, OR-of-AND rules, score hybrids, cooperative coevolution, ablation, seed stability and complexity experiments, remains documented separately.
 
-At +0.50%, evolved rules required **7.57** additional reviews per additional fraud case versus **7.15** for expanded EBM. Under the paper’s encoded age boundary, the evolved policy reviewed **3.12%** of applications in the >50 group and **0.70%** in the ≤50 group. Changes in group error gaps relative to expanded EBM differed by budget and boundary. The synthetic benchmark and subgroup metrics support a retrospective analysis of alert burden. Real-world suitability would require independent data, operational cost evidence and governance review. [Statistical analysis](docs/STATISTICAL_ANALYSIS.md) · [Fairness and operations](docs/FAIRNESS_AND_OPERATIONS.md) · [Fairness and workload figure](figures/07_fairness_and_workload.png)
+| Explore further | Contents |
+| --- | --- |
+| [Research journey](docs/RESEARCH_JOURNEY.md) | How the experiments developed |
+| [Experiment registry](docs/EXPERIMENT_REGISTRY.csv) | 49 entries, including unsuccessful and incomplete experiments |
+| [Methodology](docs/METHODOLOGY.md) | EBM, typed rules, NSGA-II and evaluation design |
+| [Historical evidence](results/historical/) | Original experiments and matched replay |
+| [Corrected evidence](results/corrected/) | Matched comparisons, subgroup and fold-level results |
+| [Source code](src/) and [tests](tests/) | Modular Python pipeline and automated verification |
+| [Reproducibility guide](docs/REPRODUCIBILITY.md) | Setup, benchmark execution and figure regeneration |
 
-## Reproduce the portfolio
-
-Python 3.12 is the runtime. The included fixture uses synthetic data unrelated to BAF. Run it locally or through the included GitHub Actions workflow.
+<details>
+<summary>Run the synthetic smoke test (Python 3.12)</summary>
 
 ```bash
 python -m pip install -r requirements.txt
@@ -109,18 +209,16 @@ python -B -m src.run --config configs/smoke.json --output-dir runs/smoke
 python -B -m src.verify --root runs/smoke
 ```
 
-After acquiring and checksum-verifying the benchmark, run the corrected pipeline with `configs/corrected.json`. Generate portfolio figures from the versioned aggregate CSVs with `python -B -m src.figures`. The historical replay additionally requires frozen private inputs, so this release preserves its aggregate evidence and describes its dependencies. [Reproduction guide](docs/REPRODUCIBILITY.md)
+GitHub Actions runs the synthetic fixture without downloading the benchmark. For full corrected evaluation, acquire the benchmark through its official distribution and follow the reproducibility guide. Historical replay requires private archived inputs and is supplied here as aggregate evidence.
 
-- [Source](src/) contains the executable pipeline, typed rules, NSGA-II search, capacity policies, paired evaluation and plotting.
-- [Configurations](configs/) and [tests](tests/) specify the fold boundaries, budgets, seeds and smoke checks.
-- [Historical evidence](results/historical/) contains archived baseline and exploratory comparisons plus the exact-capacity replay.
-- [Corrected evidence](results/corrected/) contains the fold-local evaluation, comparator results and subgroup analysis.
-- [Audit](docs/RESEARCH_AUDIT.md) and [limitations](docs/LIMITATIONS.md) document leakage repairs, negative findings, remaining threats to validity and a future locked test on BAF Variant V.
+</details>
 
 ## Citations and acknowledgments
 
-This portfolio documents the public-benchmark extension of graduate capstone research at the University of Illinois Chicago. It acknowledges the collaborators and faculty who contributed to the original research. The portfolio preserves the historical results through aggregate evidence and original documentation. Cite this portfolio through [CITATION.cff](CITATION.cff). The dataset has its own distribution terms, documented in [data/README.md](data/README.md).
+This portfolio documents the public-benchmark extension of collaborative graduate capstone research at UIC. I acknowledge the collaborators and faculty who contributed to the original research. This portfolio artifact is distinct from the original collaborative manuscript.
 
-- Jesus et al. (2022), *Turning the Tables: Biased, Imbalanced, Dynamic Tabular Datasets for ML Evaluation*. [NeurIPS proceedings](https://proceedings.neurips.cc/paper_files/paper/2022/hash/d9696563856bd350e4e7ac5e5812f23c-Abstract-Datasets_and_Benchmarks.html)
-- Deb et al. (2002), *A Fast and Elitist Multiobjective Genetic Algorithm: NSGA-II*. [IEEE paper](https://doi.org/10.1109/4235.996017)
-- InterpretML, *Explainable Boosting Machine*. [Algorithm documentation](https://interpret.ml/docs/ebm.html)
+- Jesus et al. (2022), [Turning the Tables: Biased, Imbalanced, Dynamic Tabular Datasets for ML Evaluation](https://proceedings.neurips.cc/paper_files/paper/2022/hash/d9696563856bd350e4e7ac5e5812f23c-Abstract-Datasets_and_Benchmarks.html).
+- Deb et al. (2002), [A Fast and Elitist Multiobjective Genetic Algorithm: NSGA-II](https://doi.org/10.1109/4235.996017).
+- InterpretML, [Explainable Boosting Machine](https://interpret.ml/docs/ebm.html).
+
+[Cite this portfolio](CITATION.cff) · [Dataset distribution terms](data/README.md)
