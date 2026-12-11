@@ -43,13 +43,22 @@ I explored missing-value codes, feature relationships and changes in fraud preva
 
 A rule is a readable condition that flags an application for investigation. A genetic algorithm searches for useful combinations of conditions instead of requiring a person to write every rule manually.
 
+**Actual example 1 — standalone rule (historical experiment, S14/S15)**
+
 ```text
-IF (signal_A > threshold AND signal_B = category)
-OR (signal_C > threshold)
+IF credit_limit_tier = very_high
+AND has_other_cards = 0
 THEN flag for review
 ```
 
-*Illustrative rule using fictional features, not a fitted rule from the dataset.*
+In plain English: the proposed credit limit is above 1,500 in dataset units **and** the applicant has no other cards with the same bank.
+
+| Month 7 test | Reviews | Fraud caught | Precision |
+| --- | ---: | ---: | ---: |
+| Evolved rule | 974 | 79 | 8.11% |
+| EBM ranking | 974 | 155 | 15.91% |
+
+The rule is readable, but EBM caught more fraud with the same workload. This is one historical example, not the entire experiment. The search used months 0–4 for training and months 5–6 for validation.
 
 ```mermaid
 flowchart LR
@@ -59,7 +68,7 @@ flowchart LR
     D --> B
 ```
 
-I explored standalone rules, rule sets and rules that modified model scores. Standalone rules lost to conventional model rankings in 41 matched-count comparisons per comparator; the score hybrids generally did not help. This led to the original **residual experiment**.
+I first tested whether evolved rules could replace machine learning models or improve their existing risk rankings. Standalone rules performed worse, and modifying model scores generally did not help. This led to the original **residual experiment**.
 
 ### How the original residual approach worked
 
@@ -75,7 +84,25 @@ flowchart TD
     E --> F
 ```
 
-The original EBM score threshold was chosen on validation data to target a 0.5% initial review rate and transferred to the test month. Evolutionary search targeted residual fraud on validation data, using a penalized F1 objective and an alert-rate objective. Matching residual cases formed an additional queue. Actual review volumes could differ from the nominal targets.
+The original EBM score threshold targeted a 0.5% initial review rate. The algorithm searched for combinations of rules that balanced fraud detection, false alerts and review volume among the remaining applications. Actual review counts could vary from month to month.
+
+**Actual example 2 — historical residual rule set (S19, month 5 test)**
+
+```text
+IF (credit_limit_tier = very_high AND name_email_similarity <= 0.09516)
+OR (credit_limit_tier = very_high AND date_of_birth_distinct_emails_4w <= 2)
+THEN flag the remaining application for review
+```
+
+In plain English: the proposed credit limit is above 1,500, and either the name-to-email similarity is very low or at most two email addresses were observed among applicants sharing that date of birth in the preceding four weeks. Either branch is sufficient; an application matching both is counted once.
+
+| Review queue | Applications reviewed | Fraud caught |
+| --- | ---: | ---: |
+| Initial EBM queue | 393 | 143 |
+| Additional rule matches | 126 | 12 |
+| Combined queue | 519 | 155 |
+
+The additional queue had **9.52% precision** (12 of 126 reviews); the combined queue had 29.87% precision. This is a compact historical search candidate, trained on months 0–3 and selected using validation month 4 in an exploratory workflow with historical selection limitations. It is **not** the archived headline policy responsible for the 116 cases below, and this example does not establish a matched-budget gain.
 
 **Original finding:** At the nominal +0.50% additional budget, the rules recovered **116 additional fraud cases across 1,521 extra reviews** over three test months. That is about 39 extra cases per month on average.
 
@@ -141,7 +168,37 @@ flowchart LR
 
 The redesigned search uses NSGA-II, a multi-objective genetic algorithm. It searches for rule sets that catch more fraud on validation data while keeping the number of conditions small.
 
-On test data, the first 0.5% of applications are selected by EBM risk score. The second tier is filled either by continuing down the same EBM ranking or by prioritizing rule matches in the residual population. EBM scores order the rule matches, and EBM fills any unused slots. No fallback was needed for the evolved policy at the two main budgets.
+On test data, EBM selects the highest-risk 0.5% of applications first. For the additional review slots, we compare two options: keep going down the EBM ranking, or prioritize applications matching the evolved rules. If too many applications match, the higher EBM scores take priority. If too few match, EBM fills the remaining slots. The evolved policy filled all its slots with rule matches at both main budgets.
+
+**Actual example 3 — corrected residual rule set (month 7 test, +0.50% additional capacity)**
+
+```text
+IF (device_distinct_emails_8w_clean = 0.0)
+OR (employment_status = "CC")
+OR (bank_branch_count_8w <= 1.0)
+OR (proposed_credit_limit = 2000.0
+    AND name_email_similarity <= 0.2156210810928569)
+THEN prioritize the remaining application for review
+```
+
+Any one of these four branches qualifies an application:
+
+- Zero distinct recorded email addresses on the banking website for that device in the previous eight weeks (missing values are handled separately).
+- Employment category CC (an anonymized dataset code).
+- At most one application recorded at the selected branch in the previous eight weeks.
+- A proposed credit limit of exactly 2,000 in dataset units **and** low name-to-email similarity.
+
+The rule library was built on months 0–5, selected using month 6, and frozen before evaluating month 7.
+
+| Month 7 test | Total reviews | Total fraud | Additional fraud |
+| --- | ---: | ---: | ---: |
+| Initial EBM | 528 | 94 | — |
+| EBM + evolved rules | 1,056 | 163 | 69 |
+| Expanded EBM | 1,056 | 173 | 79 |
+
+The 528 additional rule-prioritized reviews had **13.07% precision**. All 528 were rule matches. This example illustrates why readable reasons and additional fraud capture do not necessarily mean better overall performance at equal workload.
+
+*The three examples are fitted rules from the synthetic research benchmark, not recommended production fraud rules. Exact conditions and historical example counts were checked against the local archived artifacts; the corrected example's counts are also in the [public fold-level results](results/corrected/fold_level_results.csv). See the [BAF feature definitions](https://raw.githubusercontent.com/feedzai/bank-account-fraud/main/documents/datasheet.pdf#page=2).*
 
 [Detailed methodology](docs/METHODOLOGY.md) · [Research audit](docs/RESEARCH_AUDIT.md)
 
@@ -167,9 +224,28 @@ flowchart TD
 
 Although the rule policy missed 77 cases captured by EBM expansion, it found 62 other cases. The net difference was −15 cases.
 
-The 95% paired bootstrap interval for that difference was **−39 to +8**. It includes zero, so the experiment does not establish superiority or statistical equivalence. Expanded EBM had the higher pooled capture at all five tested budgets.
+The 95% paired bootstrap interval for that difference was **−39 to +8**. It includes zero, so the experiment does not establish superiority or statistical equivalence. EBM caught more fraud overall across all five tested review capacities when results from the three test months were added together. The evolved rules were competitive at the two main budgets.
 
 ![Paired confidence intervals for historical and corrected comparisons](figures/04_paired_uncertainty.png)
+
+<details>
+<summary>What do Replay Realized, Replay Fixed and Corrected Fixed mean?</summary>
+
+- **Replay Realized:** reproduce the original rules and compare both approaches using the actual number of additional rule hits.
+- **Replay Fixed:** reuse the original rules but enforce an exact additional review budget, retaining the original initial EBM queue.
+- **Corrected Fixed:** develop new rules using the redesigned train/validation/test protocol and fix both initial and additional review counts.
+
+At the +0.50% setting:
+
+| Experiment | Extra reviews | Rules policy: extra fraud | EBM expansion: extra fraud |
+| --- | ---: | ---: | ---: |
+| Replay Realized | 1,521 | 116 | 246 |
+| Replay Fixed | 1,945 | 211 | 306 |
+| Corrected Fixed | 1,945 | 257 | 272 |
+
+Compare policies within each experiment; initial queues and methodology differ between historical and corrected experiments.
+
+</details>
 
 [Full results](results/corrected/matched_budget_results.csv) · [Coverage figure](figures/05_complementary_coverage.png) · [Statistical analysis](docs/STATISTICAL_ANALYSIS.md)
 
