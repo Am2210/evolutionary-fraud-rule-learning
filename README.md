@@ -24,7 +24,7 @@ A bank cannot investigate every application. A fraud model assigns a risk score 
 | Predictor fields | 30 |
 | Time periods | 8 months |
 
-I explored missing-value codes, feature relationships and changes in fraud prevalence over time. I compared four machine learning models using a chronological test period.
+I explored missing-value codes, feature relationships and changes in fraud prevalence over time. I compared four supervised machine learning models using a chronological split: **train on months 0–4, validate on months 5–6, and test on month 7**. The target was the binary fraud label; the models assigned risk scores to applications. This first model comparison is separate from the three-fold residual experiment below.
 
 | Model | Average precision | ROC-AUC |
 | --- | ---: | ---: |
@@ -84,7 +84,35 @@ flowchart TD
     E --> F
 ```
 
-The original EBM score threshold targeted a 0.5% initial review rate. The algorithm searched for combinations of rules that balanced fraud detection, false alerts and review volume among the remaining applications. Actual review counts could vary from month to month.
+### How the original models were trained and tested
+
+For the residual experiment, I refitted EBM in each of three chronological folds. Each fold had a training period, a validation month and a later test month.
+
+| Historical fold | Train EBM | Validate / search residual rules | Test |
+| --- | --- | --- | --- |
+| 1 | Months 0–3 | Month 4 | Month 5 |
+| 2 | Months 0–4 | Month 5 | Month 6 |
+| 3 | Months 0–5 | Month 6 | Month 7 |
+
+```mermaid
+flowchart TD
+    A["TRAIN: fit EBM using earlier applications and fraud labels"] --> B["VALIDATION: score applications with fitted EBM"]
+    B --> C["Set score cutoff targeting top 0.5% for review"]
+    C --> D["Keep the remaining validation applications"]
+    D --> E["Search combinations of candidate rules using residual fraud labels"]
+    C --> F["TEST: apply the same EBM and validation cutoff"]
+    E --> G["Apply selected rules to the remaining test applications"]
+    F --> G
+    G --> H["Measure additional reviews and fraud caught"]
+```
+
+**Training:** EBM learned to predict fraud from historical labeled applications. **Validation:** I set a score threshold targeting 0.5% of applications for initial review. I then ran NSGA-II on the remaining validation applications, using their fraud labels to evaluate candidate rule sets. The historical objectives balanced penalized F1 (precision and recall) against additional alert volume. **Testing:** I transferred the validation cutoff to the next month and applied the residual rules to applications outside the initial EBM queue. Test labels measured how many frauds the queues captured.
+
+Two important limitations remained: the candidate library reused rules from earlier experiments that had examined later months, and some historical rule screening or selection used test results. Therefore, the original chronological splits did not fully prevent leakage. Also, applying a fixed score cutoff to a new month could produce a different number of reviews than intended.
+
+For example, the historical standalone search above used months 5–6 for validation; those months later served as test months in residual folds 1 and 2. Reusing that candidate library could bring future information into those folds. This is why the corrected experiment builds a new library for each fold instead.
+
+[Historical methodology and experiment history](docs/HISTORICAL_EXPERIMENTS.md) · [Audit of temporal boundaries](docs/RESEARCH_AUDIT.md)
 
 **Actual example 2 — historical residual rule set (S19, month 5 test)**
 
@@ -102,7 +130,7 @@ In plain English: the proposed credit limit is above 1,500, and either the name-
 | Additional rule matches | 126 | 12 |
 | Combined queue | 519 | 155 |
 
-The additional queue had **9.52% precision** (12 of 126 reviews); the combined queue had 29.87% precision. This is a compact historical search candidate, trained on months 0–3 and selected using validation month 4 in an exploratory workflow with historical selection limitations. It is **not** the archived headline policy responsible for the 116 cases below, and this example does not establish a matched-budget gain.
+The additional queue had **9.52% precision** (12 of 126 reviews); the combined queue had 29.87% precision. This is a compact historical search candidate from fold 1: EBM trained on months 0–3 and the residual search used validation month 4. Its test-month result remains exploratory because of the historical candidate and selection limitations described above. It is **not** the archived headline policy responsible for the 116 cases below, and this example does not establish a matched-budget gain.
 
 **Original finding:** At the nominal +0.50% additional budget, the rules recovered **116 additional fraud cases across 1,521 extra reviews** over three test months. That is about 39 extra cases per month on average.
 
@@ -142,7 +170,7 @@ I replayed the historical experiment and compared the original rules against the
 
 ## 4. What I corrected
 
-The original research already used chronological splits, but some candidate rules had been developed with information from later months and some choices were influenced by test results. The original score thresholds also did not enforce an exact review count.
+The original and redesigned residual experiments use the **same three chronological folds**. The correction is not a new train/test split: it changes what information the rule search can access, how rules are selected and how review capacity is enforced. In the original experiment, shared candidate rules could contain information from later months, some choices were influenced by test results, and score thresholds could produce variable workloads.
 
 | Original approach | Redesigned approach |
 | --- | --- |
