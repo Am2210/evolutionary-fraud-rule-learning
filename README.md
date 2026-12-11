@@ -118,7 +118,7 @@ flowchart TD
     G --> H["Measure additional reviews and fraud caught"]
 ```
 
-**Training:** EBM learned to predict fraud from historical labeled applications. **Validation:** I set a score threshold targeting 0.5% of applications for initial review. I then ran NSGA-II on the remaining validation applications, using their fraud labels to evaluate candidate rule sets. The historical objectives balanced penalized F1 (precision and recall) against additional alert volume. **Testing:** I transferred the validation cutoff to the next month and applied the residual rules to applications outside the initial EBM queue. Test labels measured how many frauds the queues captured.
+**Training:** Trained EBM on historical application data to predict fraud risk. **Validation:** EBM flags the highest-risk 0.5% of applications. On the remaining applications, I ran evolutionary algorithms to discover rules that could catch additional fraud while balancing precision, recall and investigation workload. **Testing:** applied the same EBM threshold and discovered rules to the following month to measure how much additional fraud the rules captured.
 
 Two important limitations remained: the candidate library reused rules from earlier experiments that had examined later months, and some historical rule screening or selection used test results. Therefore, the original chronological splits did not fully prevent leakage. Also, applying a fixed score cutoff to a new month could produce a different number of reviews than intended.
 
